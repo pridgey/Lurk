@@ -1,6 +1,7 @@
 package app.lurk
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -19,7 +20,9 @@ class LaunchTest {
     @Test
     fun launchesToHomeFeed() {
         compose.waitForIdle()
-        compose.onNodeWithText("Not signed in").assertExists()
         compose.onNodeWithText("Hot").assertExists()
+        // A fresh install is signed out: the bar offers to sign in.
+        compose.onNodeWithText("Sign in to see your subreddits").assertExists()
+        compose.onNodeWithContentDescription("Accounts").assertExists()
     }
 }
