@@ -27,7 +27,31 @@ class LemmyLinksTest {
         assertEquals(Route.Thread("comment:9"), links.route(u("https://lemmy.world/post/123/9")))
         assertEquals(Route.Feed("technology"), links.route(u("https://lemmy.world/c/technology")))
         assertEquals(Route.Feed("linux@lemmy.ml"), links.route(u("https://lemmy.world/c/linux@lemmy.ml")))
-        assertNull(links.route(u("https://lemmy.world/u/alice")))
+    }
+
+    @Test
+    fun peopleOpenNatively() {
+        assertEquals(Route.Person("alice"), links.route(u("https://lemmy.world/u/alice")))
+        assertEquals(Route.Person("bob@beehaw.org"), links.route(u("https://lemmy.world/u/bob@beehaw.org")))
+        assertEquals(Route.Person("bob@beehaw.org", "https://beehaw.org/u/bob"), links.route(u("https://beehaw.org/u/bob")))
+        // Someone from here, seen from another instance.
+        assertEquals(
+            Route.Person("alice", "https://beehaw.org/u/alice@lemmy.world"),
+            links.route(u("https://beehaw.org/u/alice@lemmy.world")),
+        )
+        assertNull(links.route(u("https://www.reddit.com/u/alice")))
+        assertNull(links.route(u("https://lemmy.world/u/alice/settings")))
+    }
+
+    @Test
+    fun findingPeople() {
+        assertEquals("bob@beehaw.org", LemmyService.cleanPerson(" @bob@beehaw.org "))
+        assertEquals("bob", LemmyService.cleanPerson("u/bob"))
+        assertEquals("bob@beehaw.org", LemmyService.cleanPerson("https://beehaw.org/u/bob"))
+        assertEquals("bob@beehaw.org", LemmyService.cleanPerson("https://lemmy.world/u/bob@beehaw.org?page=2"))
+        assertTrue(LemmyService.isPersonAddress("bob@beehaw.org"))
+        assertFalse(LemmyService.isPersonAddress("bob"))
+        assertFalse(LemmyService.isPersonAddress("bob smith@beehaw.org"))
     }
 
     @Test

@@ -397,4 +397,22 @@ class ScreenshotTest {
 
     @Test fun discoverCopiesLight() = shoot("discover-copies", dark = false, ::lemmySession) { it.reset(discoverCopies(it)) }
     @Test fun discoverCopiesDark() = shoot("discover-copies", dark = true, ::lemmySession) { it.reset(discoverCopies(it)) }
+
+    private fun person(s: AccountSession) = app.lurk.data.PersonScreen("alice@beehaw.org", null, s.service, kotlinx.coroutines.MainScope()).also {
+        it.person = app.lurk.data.PersonInfo(
+            "alice@beehaw.org", "Alice A", "<p>Tea, trains and <strong>Kotlin</strong>.</p>", "Tea, trains and Kotlin.",
+            null, null, 12, 1_340, now - 700 * 86_400L, isAdmin = true, isBot = false, banned = false,
+        )
+        it.posts.addAll(posts.take(3).map { p -> p.copy(name = "p" + p.id, author = "alice@beehaw.org", community = "linux@lemmy.ml") })
+        it.comments.add(
+            app.lurk.data.PersonComment("comment:1", "<p>The tooling has gotten much better.</p>", emptyList(), 42, now - 7_200, "Is it worth learning Kotlin?", "linux@lemmy.ml"),
+        )
+        it.postsEnded = true
+        it.commentsEnded = true
+    }
+
+    @Test fun personLight() = shoot("person", dark = false, ::lemmySession) { it.reset(person(it)) }
+    @Test fun personCommentsDark() = shoot("person-comments", dark = true, ::lemmySession) {
+        it.reset(person(it).also { p -> p.pick(app.lurk.data.PersonTab.Comments) })
+    }
 }

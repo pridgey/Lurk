@@ -123,6 +123,7 @@ import app.lurk.data.UpdateState
 import app.lurk.data.Updater
 import androidx.compose.runtime.LaunchedEffect
 import app.lurk.data.WebScreen
+import app.lurk.data.PersonScreen
 import app.lurk.data.ReaderScreen
 import app.lurk.data.ReadLaterScreen
 import app.lurk.data.SettingsScreen
@@ -301,7 +302,7 @@ private fun AccountContent(
             openCommunity = { name ->
                 if (session.inChrome) session.openInChrome(RedditAccess.Urls.community(name)) else session.push(session.feed(name))
             },
-            openUser = { name -> session.openWeb(session.links.user(name)) },
+            openUser = { name -> session.openUser(name) },
             openRef = { ref -> if (session.webInChrome) session.openWeb(session.links.thread(ref)) else session.push(session.thread(ref)) },
             openOnWeb = { post -> session.openWeb(session.links.thread(post.threadRef)) },
             share = { post -> sharePost(context, post, session.prefs.tidy(session.links.share(post))) },
@@ -330,6 +331,7 @@ private fun AccountContent(
         is ThreadScreen -> screen.webUrl
         is DiscoverScreen -> screen.webUrl
         is GamesScreen -> screen.webUrl
+        is PersonScreen -> screen.webUrl
         is WebScreen -> browser.url
         is ReaderScreen -> screen.article?.url ?: screen.url
         is SettingsScreen, is ReadLaterScreen -> null
@@ -361,6 +363,7 @@ private fun AccountContent(
         is ThreadScreen -> screen.post?.let { post -> post.community?.let(::shortCommunity) } ?: "Comments"
         is DiscoverScreen -> "Discover"
         is GamesScreen -> shortCommunity(screen.community) + " scores"
+        is PersonScreen -> screen.person?.displayName ?: screen.name.substringBefore('@')
         is WebScreen -> links.locate(browser.url).label
         is ReaderScreen -> "Reader"
         is SettingsScreen -> screen.page.title
@@ -372,7 +375,7 @@ private fun AccountContent(
         }
         is ThreadScreen -> screen.post?.community
         is GamesScreen -> screen.community
-        is DiscoverScreen, is WebScreen, is ReaderScreen, is SettingsScreen, is ReadLaterScreen -> null
+        is DiscoverScreen, is PersonScreen, is WebScreen, is ReaderScreen, is SettingsScreen, is ReadLaterScreen -> null
     }?.takeIf { !inChrome }
 
     val selectedFeed: String? = when (screen) {
@@ -382,7 +385,7 @@ private fun AccountContent(
         is GamesScreen -> screen.community.lowercase()
         is WebScreen -> links.locate(browser.url).let { if (it.isHome) HOME_KEY else it.community }
         is ReadLaterScreen -> LATER_KEY
-        is ReaderScreen, is SettingsScreen -> null
+        is ReaderScreen, is SettingsScreen, is PersonScreen -> null
     }
     // Tapping the title on a post (or a community's web page) opens that community's feed.
     val titleTarget: String? = when (screen) {
@@ -392,7 +395,7 @@ private fun AccountContent(
         // Tapping the title goes to the community's posts.
         is GamesScreen -> screen.community
         is WebScreen -> links.locate(browser.url).community
-        is ReaderScreen, is SettingsScreen, is ReadLaterScreen -> null
+        is PersonScreen, is ReaderScreen, is SettingsScreen, is ReadLaterScreen -> null
     }?.takeIf { !inChrome }
 
     fun toggleSubscription(community: String) {
@@ -502,6 +505,9 @@ private fun AccountContent(
             onDiscover = goDiscover,
             onSignIn = { session.signIn() },
             onDismiss = { subredditsOpen = false },
+            onFindPeople = if (!service.hasProfiles) null else ({ text ->
+                session.reset(session.discover().also { it.findPeople(text) })
+            }),
         )
     }
 
@@ -584,6 +590,9 @@ private fun AccountContent(
                         is DiscoverScreen -> screen.sort?.let { sort ->
                             SortMenu(sort.label, service.discoverSorts, { it.label }) { screen.changeSort(it) }
                         }
+                        is PersonScreen -> screen.sort?.let { sort ->
+                            SortMenu(sort.label, service.personSorts, { it.label }) { screen.changeSort(it) }
+                        }
                         else -> Unit
                     }
                     AccountButton(
@@ -599,6 +608,7 @@ private fun AccountContent(
                                 is ThreadScreen -> screen.load()
                                 is DiscoverScreen -> screen.refresh()
                                 is GamesScreen -> screen.load(refresh = true)
+                                is PersonScreen -> screen.refresh()
                                 is WebScreen -> browser.reload()
                                 is ReaderScreen -> screen.load()
                                 is SettingsScreen, is ReadLaterScreen -> Unit
@@ -694,6 +704,7 @@ private fun AccountContent(
                         signedIn = account.username != null,
                         activeLabel = if (service.kind == ServiceKind.Reddit) "online" else "active this week",
                         onOpen = { name -> session.push(session.feed(name)) },
+                        onPerson = { name -> session.openUser(name) },
                         onMessage = onMessage,
                         joinedElsewhere = { name -> session.joinedElsewhere(name)?.label },
                         onMergeAll = if (service.kind != ServiceKind.Lemmy) null else ({ info ->
@@ -703,6 +714,7 @@ private fun AccountContent(
                         }),
                     )
                     is GamesScreen -> GamesView(screen, handlers)
+                    is PersonScreen -> PersonView(screen, session.actions, handlers, onViewOnWeb = { session.openWeb(screen.webUrl) })
                     is WebScreen -> WebPage(screen, browser)
                     is ReaderScreen -> ReaderView(
                         screen,

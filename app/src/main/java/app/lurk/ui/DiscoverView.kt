@@ -118,6 +118,8 @@ fun DiscoverView(
     joinedElsewhere: (String) -> String? = { null },
     /** Joins a community and its copies, read as one merged feed. Null where there are no copies. */
     onMergeAll: ((CommunityInfo) -> Unit)? = null,
+    /** Opens a person found by the search. */
+    onPerson: (String) -> Unit = {},
 ) {
     LaunchedEffect(screen) { screen.start() }
     // Back leaves the search before it leaves Discover.
@@ -168,9 +170,19 @@ fun DiscoverView(
         }
 
         Column(Modifier.fillMaxSize()) {
-            SearchField(screen.query, "Search ${noun.plural()} by topic", screen::type, screen::submitSearch, screen::clearSearch)
+            val placeholder = if (screen.canFindPeople) "Search ${noun.plural()} or people" else "Search ${noun.plural()} by topic"
+            SearchField(screen.query, placeholder, screen::type, screen::submitSearch, screen::clearSearch)
             if (screen.isSearching) {
-                SearchResults(screen, signedIn, activeLabel, onOpen, onMessage, Modifier.weight(1f), joinedElsewhere, onMergeAll)
+                if (screen.canFindPeople) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    ) {
+                        ChoiceChip(noun.plural().replaceFirstChar { it.uppercase() }, !screen.findingPeople) { screen.findPeople(false) }
+                        ChoiceChip("People", screen.findingPeople) { screen.findPeople(true) }
+                    }
+                }
+                SearchResults(screen, signedIn, activeLabel, onOpen, onMessage, Modifier.weight(1f), joinedElsewhere, onMergeAll, onPerson)
             } else {
                 if (screen.topics.isNotEmpty()) TopicChips(screen.topics, screen.topic, screen::changeTopic)
                 Text(
@@ -338,17 +350,7 @@ private fun TopicChips(topics: List<Topic>, picked: Topic?, onPick: (Topic) -> U
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
     ) {
         items(topics, key = { it.key }) { topic ->
-            val on = topic == picked
-            Surface(
-                shape = CircleShape,
-                color = if (on) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (on) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.height(34.dp).clip(CircleShape).clickable { onPick(topic) },
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-                    Text(topic.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
+            ChoiceChip(topic.label, topic == picked) { onPick(topic) }
         }
     }
 }
@@ -364,7 +366,9 @@ private fun SearchResults(
     modifier: Modifier,
     joinedElsewhere: (String) -> String?,
     onMergeAll: ((CommunityInfo) -> Unit)?,
+    onPerson: (String) -> Unit,
 ) {
+    val people = screen.findingPeople
     val noun = LocalNaming.current.communityNoun
     val list = rememberLazyListState()
     // A new query starts back at the top.
@@ -373,17 +377,19 @@ private fun SearchResults(
     Box(modifier.fillMaxWidth()) {
         when {
             screen.searched == null && screen.query.trim().length < 2 ->
-                Notice("Type a topic, like \"gardening\" or \"retro games\".")
-            screen.searched == null || (screen.results.isEmpty() && screen.searching) ->
+                if (people) Notice("Type a name, or a whole address like @name@lemmy.world.")
+                else Notice("Type a topic, like \"gardening\" or \"retro games\".")
+            screen.searched == null || (screen.noResults && screen.searching) ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            screen.results.isEmpty() && error != null -> Notice(error, "Try again", screen::retrySearch)
-            screen.results.isEmpty() -> Notice("No ${noun.plural()} match \"${screen.searched}\".")
+            screen.noResults && error != null -> Notice(error, "Try again", screen::retrySearch)
+            screen.noResults -> Notice("No ${if (people) "people" else noun.plural()} match \"${screen.searched}\".")
             else -> LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                 modifier = Modifier.fillMaxSize().navigationBarsPadding(),
             ) {
-                items(screen.results, key = { "r:" + it.name.lowercase() }) { info ->
+                if (people) items(screen.people, key = { "u:" + it.name.lowercase() }) { p -> PersonRow(p) { onPerson(p.name) } }
+                else items(screen.results, key = { "r:" + it.name.lowercase() }) { info ->
                     ResultRow(
                         info = info,
                         activeLabel = activeLabel,
@@ -401,7 +407,7 @@ private fun SearchResults(
                     when {
                         error != null -> Notice(error, "Try again", screen::retrySearch, Modifier.fillMaxWidth())
                         !screen.searchEnded -> {
-                            LaunchedEffect(screen.results.size) { screen.searchMore() }
+                            LaunchedEffect(screen.results.size, screen.people.size) { screen.searchMore() }
                             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator(Modifier.size(28.dp))
                             }
@@ -411,7 +417,7 @@ private fun SearchResults(
             }
         }
         // A thin bar while a new query replaces the results on screen.
-        if (screen.searching && screen.results.isNotEmpty()) {
+        if (screen.searching && !screen.noResults) {
             LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 32.dp))
         }
     }

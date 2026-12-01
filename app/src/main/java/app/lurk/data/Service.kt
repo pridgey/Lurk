@@ -145,6 +145,19 @@ interface Service {
     /** Communities whose name or title matches [query], biggest first, for Discover's search. */
     suspend fun searchCommunities(query: String, cursor: String?): CommunityPage
 
+    /** Whether people have native profiles and can be searched for; otherwise they open on the web. */
+    val hasProfiles: Boolean get() = false
+
+    /** How a profile's posts and comments can be sorted. First is the default. */
+    val personSorts: List<Sort> get() = emptyList()
+
+    /** A page of [name]'s profile, named as posts and comments name them. Only where [hasProfiles]. */
+    suspend fun person(name: String, sort: Sort?, cursor: String?): PersonPage =
+        throw ServiceException("Profiles aren't available here")
+
+    /** People whose name matches [query], or the one at an address. Only where [hasProfiles]. */
+    suspend fun searchPeople(query: String, cursor: String?): PeoplePage = PeoplePage(emptyList(), null)
+
     /** The sort Discover uses to show a community's best recent posts. */
     val peekSort: Sort?
 

@@ -242,4 +242,59 @@ class LemmyParseTest {
         assertEquals("bliye", LemmyParse.myName(pieFed))
         assertEquals(null, LemmyParse.myName(null))
     }
+
+    private val personView = JSONObject(
+        """
+        {"person":{"id":7,"name":"alice","display_name":"Alice A","bio":"Likes **tea**","local":false,"banned":false,
+                   "published":"2024-05-01T12:00:00.000000Z","actor_id":"https://beehaw.org/u/alice","bot_account":true},
+         "counts":{"post_count":12,"comment_count":340},"is_admin":false}
+        """.trimIndent(),
+    )
+
+    @Test
+    fun person() {
+        val p = LemmyParse.personInfo(personView)
+        assertEquals("alice@beehaw.org", p.name)
+        assertEquals("Alice A", p.displayName)
+        assertEquals("Likes tea", p.bio)
+        assertTrue(p.bioHtml!!.contains("<strong>tea</strong>"))
+        assertEquals(12, p.posts)
+        assertEquals(340, p.comments)
+        assertEquals(1714564800L, p.createdUtc)
+        assertTrue(p.isBot)
+        assertNull(p.avatar)
+        // The same person, read from another instance by someone on theirs.
+        assertEquals("alice", LemmyParse.personInfo(personView, self = "beehaw.org").name)
+    }
+
+    @Test
+    fun pieFedPerson() {
+        val p = LemmyParse.personInfo(JSONObject(
+            """{"person":{"user_name":"rimu","title":"Rimu","about":"Web developer","local":true,"bot":false,
+                "actor_id":"https://piefed.social/u/rimu","published":"2024-01-04T03:12:32.116738Z"},
+                "counts":{"post_count":1,"comment_count":2},"is_admin":true}""",
+        ))
+        assertEquals("rimu", p.name)
+        assertEquals("Rimu", p.displayName)
+        assertEquals("Web developer", p.bio)
+        assertTrue(p.isAdmin)
+    }
+
+    @Test
+    fun personComments() {
+        val cv = JSONObject(
+            """{"comment":{"id":9,"content":"Well *said*","published":"2024-05-01T12:00:00.000000Z","ap_id":"https://lemmy.ml/comment/5"},
+                "post":{"id":42,"name":"Hello Lemmy"},
+                "community":{"name":"linux","local":true,"actor_id":"https://lemmy.ml/c/linux"},
+                "counts":{"score":13}}""",
+        )
+        val here = LemmyParse.personComment(cv)
+        assertEquals("comment:9", here.ref)
+        assertEquals("linux", here.community)
+        assertEquals("Hello Lemmy", here.postTitle)
+        assertEquals(13, here.score)
+        val home = LemmyParse.personComment(cv, self = "lemmy.world")
+        assertEquals("https://lemmy.ml/comment/5", home.ref)
+        assertEquals("linux@lemmy.ml", home.community)
+    }
 }

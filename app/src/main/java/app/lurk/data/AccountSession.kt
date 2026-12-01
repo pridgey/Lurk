@@ -378,6 +378,17 @@ class AccountSession(
     fun thread(ref: String, preview: Post? = null): ThreadScreen =
         ThreadScreen(ref, preview, service, scope).also { it.load() }
 
+    /** [name]'s profile. [link]: the address it was opened from, when that's on another site. */
+    fun person(name: String, link: String? = null): PersonScreen =
+        PersonScreen(name, link, service, scope).also { it.loadMore() }
+
+    /** Opens whoever wrote a post or comment: their profile here, or the site's page for them. */
+    fun openUser(name: String) {
+        if (name == DELETED) return
+        if ((current as? PersonScreen)?.name.equals(name, ignoreCase = true)) return // already there
+        if (service.hasProfiles) push(person(name)) else openWeb(links.user(name))
+    }
+
     /** [community]'s game threads, as a scoreboard. */
     fun games(community: String): GamesScreen = GamesScreen(community, service, scope).also { it.load() }
 
@@ -450,6 +461,7 @@ class AccountSession(
         (screen as? FeedScreen)?.cancel()
         (screen as? GamesScreen)?.cancel()
         (screen as? ReaderScreen)?.cancel()
+        (screen as? PersonScreen)?.cancel()
     }
 
     fun openWeb(url: String) {
@@ -501,6 +513,7 @@ class AccountSession(
     private fun screenFor(route: Route): Screen = when (route) {
         is Route.Feed -> feed(route.community, route.sort ?: service.feedSorts.firstOrNull())
         is Route.Thread -> thread(route.ref)
+        is Route.Person -> person(route.name, route.link)
     }
 
     /**
@@ -743,6 +756,9 @@ class AccountSession(
         service.destroy()
     }
 }
+
+/** How posts and comments name an author who's gone. */
+private const val DELETED = "[deleted]"
 
 /** How soon after opening the app, or coming back to Home, it first takes posts from a subreddit. */
 private const val MIX_FIRST_MS = 30_000L

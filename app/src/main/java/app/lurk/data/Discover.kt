@@ -265,6 +265,35 @@ class DiscoverScreen(
     private var searchJob: Job? = null
     private var searchGeneration = 0
 
+    /** Whether the search can look for people too. */
+    val canFindPeople: Boolean get() = service.hasProfiles
+    /** Searching for people rather than communities. */
+    var findingPeople by mutableStateOf(false)
+        private set
+    /** The people found, when [findingPeople]. */
+    val people = mutableStateListOf<PersonInfo>()
+    val noResults: Boolean get() = if (findingPeople) people.isEmpty() else results.isEmpty()
+
+    /** Looks for people (or communities again) with the same words. */
+    fun findPeople(on: Boolean) {
+        if (on == findingPeople) return
+        findingPeople = on
+        results.clear()
+        people.clear()
+        searched = null
+        startSearch(debounce = false)
+    }
+
+    /** Searches for people named [text], as from the community drawer. */
+    fun findPeople(text: String) {
+        query = text
+        findingPeople = true
+        results.clear()
+        people.clear()
+        searched = null
+        startSearch(debounce = false)
+    }
+
     val isSearching: Boolean get() = query.isNotBlank()
 
     /** Updates the search box; searches once typing pauses. */
@@ -280,6 +309,7 @@ class DiscoverScreen(
 
     fun clearSearch() {
         query = ""
+        findingPeople = false
         startSearch(debounce = false)
     }
 
@@ -296,7 +326,7 @@ class DiscoverScreen(
 
     /** After an error: the whole search again, or just the page that failed. */
     fun retrySearch() {
-        if (results.isEmpty()) {
+        if (noResults) {
             startSearch(debounce = false)
         } else {
             searchError = null
@@ -313,6 +343,7 @@ class DiscoverScreen(
         if (q.length < MIN_QUERY) {
             searched = null
             results.clear()
+            people.clear()
             searchEnded = false
             return
         }
@@ -327,20 +358,35 @@ class DiscoverScreen(
         searchJob = scope.launch {
             try {
                 if (delayMs > 0) delay(delayMs)
-                val page = service.searchCommunities(q, if (fresh) null else searchAfter)
-                if (gen != searchGeneration) return@launch
-                if (fresh) results.clear()
-                val have = results.mapTo(HashSet()) { it.name.lowercase() }
-                // NSFW ones too: searching asks for them, and their icons stay covered.
-                results.addAll(page.communities.filter { have.add(it.name.lowercase()) })
+                val cursor = if (fresh) null else searchAfter
+                val next: String?
+                if (findingPeople) {
+                    val page = service.searchPeople(q, cursor)
+                    if (gen != searchGeneration) return@launch
+                    if (fresh) people.clear()
+                    val have = people.mapTo(HashSet()) { it.name.lowercase() }
+                    people.addAll(page.people.filter { have.add(it.name.lowercase()) })
+                    next = page.after
+                } else {
+                    val page = service.searchCommunities(q, cursor)
+                    if (gen != searchGeneration) return@launch
+                    if (fresh) results.clear()
+                    val have = results.mapTo(HashSet()) { it.name.lowercase() }
+                    // NSFW ones too: searching asks for them, and their icons stay covered.
+                    results.addAll(page.communities.filter { have.add(it.name.lowercase()) })
+                    next = page.after
+                }
                 searched = q
-                searchAfter = page.after
-                searchEnded = page.after == null
+                searchAfter = next
+                searchEnded = next == null
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (gen == searchGeneration) {
-                    if (fresh) results.clear()
+                    if (fresh) {
+                        results.clear()
+                        people.clear()
+                    }
                     searched = q
                     searchError = e.message ?: "Couldn't search"
                 }

@@ -74,6 +74,8 @@ fun SubredditSheet(
     onDiscover: () -> Unit,
     onSignIn: () -> Unit,
     onDismiss: () -> Unit,
+    /** Searches for people; null where the site's people can't be searched. */
+    onFindPeople: ((String) -> Unit)? = null,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -96,7 +98,10 @@ fun SubredditSheet(
         val target = matches.firstOrNull { it.equals(typed, ignoreCase = true) || naming.label(it).equals(typed, ignoreCase = true) }
             ?: typed.takeIf { canGoTo }
             ?: matches.firstOrNull()
-            ?: return
+        if (target == null) {
+            if (onFindPeople != null && typed.length >= 2) pick { onFindPeople(query.trim()) }
+            return
+        }
         pick { onSubreddit(target) }
     }
 
@@ -110,7 +115,7 @@ fun SubredditSheet(
             LurkSearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Find or go to a ${naming.communityNoun}",
+                placeholder = "Find or go to a ${naming.communityNoun}" + if (onFindPeople != null) " or person" else "",
                 imeAction = ImeAction.Go,
                 onAction = { go() },
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -151,7 +156,7 @@ fun SubredditSheet(
                         Hint("Sign in to see your ${naming.communityNoun.plural()}", onClick = { pick(onSignIn) })
                     }
                     subreddits.isEmpty() && syncing -> item(key = "loading") { Hint("Loading subscriptions…") }
-                    typed.isNotEmpty() && matches.isEmpty() && !canGoTo -> item(key = "none") { Hint("No matches") }
+                    typed.isNotEmpty() && matches.isEmpty() && !canGoTo && onFindPeople == null -> item(key = "none") { Hint("No matches") }
                 }
                 if (typed.isEmpty()) {
                     // A to Z with a letter header per group; numbers and the like under "#".
@@ -166,6 +171,11 @@ fun SubredditSheet(
                 } else {
                     items(matches, key = { "s:" + it.lowercase() }) { name ->
                         SubredditRow(naming.label(name), naming.label(name), selected == name.lowercase()) { pick { onSubreddit(name) } }
+                    }
+                    if (onFindPeople != null && typed.length >= 2) {
+                        item(key = "people") {
+                            Hint("Search people for \"${query.trim()}\"", onClick = { pick { onFindPeople(query.trim()) } })
+                        }
                     }
                 }
             }

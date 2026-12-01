@@ -8,6 +8,8 @@ import app.lurk.data.Sort
 sealed interface Route {
     data class Feed(val community: String?, val sort: Sort? = null) : Route
     data class Thread(val ref: String) : Route
+    /** [link]: the page's own address, when it's on another site. */
+    data class Person(val name: String, val link: String? = null) : Route
 }
 
 sealed interface Decision {

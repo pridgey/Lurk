@@ -37,6 +37,8 @@ object LemmySorts {
         Sort("Old", "Old"),
         Sort("Controversial", "Controversial"),
     )
+
+    val person = listOf(Sort("New", "New"), Sort("TopAll", "Top"))
 }
 
 class LemmyNaming(private val instance: String) : Naming {
@@ -533,6 +535,132 @@ class LemmyService(
         return CommunityPage(communities, if (list.length() < SEARCH_PAGE) null else (page + 1).toString())
     }
 
+    override val hasProfiles = true
+    override val personSorts = LemmySorts.person
+
+    /**
+     * Someone's profile as this instance knows it. Someone it hasn't seen, or has nothing
+     * from, is read from their home instance instead, and its pages carry on from there.
+     */
+    override suspend fun person(name: String, sort: Sort?, cursor: String?): PersonPage {
+        val address = localName(name)
+        if (cursor != null) {
+            return if (cursor.startsWith(HOME)) homePerson(address, sort, cursor.removePrefix(HOME))
+            else personPage(client, address, sort, cursor, self = null)
+        }
+        val remote = '@' in address
+        val local = try {
+            knownPerson(address, sort)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val home = if (remote) tryHomePerson(address, sort) else null
+            return home ?: throw if (isUnknownPerson(e)) ServiceException("Couldn't find ${naming.user(address)}.") else e
+        }
+        if (!remote || local.posts.isNotEmpty() || local.comments.isNotEmpty()) return local
+        return tryHomePerson(address, sort) ?: local
+    }
+
+    /** The first page here, fetching someone this instance hasn't seen (signed in, as Lemmy requires). */
+    private suspend fun knownPerson(address: String, sort: Sort?): PersonPage = try {
+        personPage(client, address, sort, null, self = null)
+    } catch (e: LemmyError) {
+        if (!isUnknownPerson(e) || '@' !in address || token == null) throw e
+        try {
+            client.get("/resolve_object", mapOf("q" to "@$address"))
+        } catch (failed: LemmyError) {
+            throw e
+        }
+        personPage(client, address, sort, null, self = null)
+    }
+
+    private suspend fun tryHomePerson(address: String, sort: Sort?): PersonPage? = try {
+        homePerson(address, sort, null)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.note("  home instance unavailable: ${e.message}")
+        null
+    }
+
+    /** "alice@beehaw.org" read from beehaw.org itself, signed out. */
+    private suspend fun homePerson(address: String, sort: Sort?, cursor: String?): PersonPage {
+        val host = address.substringAfter('@')
+        val home = homeClients.getOrPut(host.lowercase()) { LemmyClient(host, log) { null } }
+        return personPage(home, address.substringBefore('@'), sort, cursor, self = instance)
+    }
+
+    /** [self]: this instance's host when [from] is another one. */
+    private suspend fun personPage(from: LemmyClient, username: String, sort: Sort?, cursor: String?, self: String?): PersonPage {
+        val page = cursor?.toIntOrNull() ?: 1
+        val pieFed = from.api() == LemmyApi.PieFed
+        val params = linkedMapOf(
+            "username" to username,
+            "sort" to (sort ?: personSorts.first()).key,
+            "limit" to PAGE_SIZE.toString(),
+            "page" to page.toString(),
+        )
+        if (pieFed) params["include_content"] = "true"
+        val root = from.get("/user", params)
+        val posts = root.optJSONArray("posts") ?: JSONArray()
+        val comments = root.optJSONArray("comments") ?: JSONArray()
+        // Lemmy fills every page but the last; PieFed can leave gaps.
+        val full = if (pieFed) 1 else PAGE_SIZE
+        val morePosts = posts.length() >= full
+        val moreComments = comments.length() >= full
+        return PersonPage(
+            person = LemmyParse.personInfo(root.getJSONObject("person_view"), self),
+            posts = (0 until posts.length()).map { LemmyParse.post(posts.getJSONObject(it), self) },
+            comments = (0 until comments.length()).map { LemmyParse.personComment(comments.getJSONObject(it), self) },
+            morePosts = morePosts,
+            moreComments = moreComments,
+            after = if (morePosts || moreComments) (if (self != null) HOME else "") + (page + 1) else null,
+        )
+    }
+
+    private fun isUnknownPerson(e: Exception): Boolean {
+        val code = (e as? LemmyError)?.code ?: return false
+        return code == "couldnt_find_person" || code == "couldnt_find_that_username_or_email" ||
+            code.startsWith("No row was found") // PieFed
+    }
+
+    /** [name] without this instance's own host: "bob@lemmy.world" on lemmy.world is "bob". */
+    private fun localName(name: String): String =
+        if (name.substringAfter('@', "").equals(instance, ignoreCase = true)) name.substringBefore('@') else name
+
+    /**
+     * People this instance knows whose name matches. An address ("alice@beehaw.org", or a
+     * link to a profile) looks that one person up, wherever they are.
+     */
+    override suspend fun searchPeople(query: String, cursor: String?): PeoplePage {
+        val q = cleanPerson(query)
+        if (cursor == null && isPersonAddress(q)) {
+            val found = try {
+                person(q, null, null).person
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null // fall back to searching for the name
+            }
+            if (found != null) return PeoplePage(listOf(found), null)
+        }
+        val page = cursor?.toIntOrNull() ?: 1
+        val root = client.get(
+            "/search",
+            mapOf(
+                "q" to q.substringBefore('@'),
+                "type_" to "Users",
+                "listing_type" to "All",
+                "sort" to "TopAll",
+                "limit" to SEARCH_PAGE.toString(),
+                "page" to page.toString(),
+            ),
+        )
+        val list = root.optJSONArray("users") ?: JSONArray()
+        val people = (0 until list.length()).map { LemmyParse.personInfo(list.getJSONObject(it)) }
+        return PeoplePage(people, if (list.length() < SEARCH_PAGE) null else (page + 1).toString())
+    }
+
     override val peekSort = LemmySorts.feed.first { it.key == "TopWeek" }
 
     override suspend fun setSubscribed(community: String, subscribed: Boolean) {
@@ -608,6 +736,21 @@ class LemmyService(
         private val PIEFED_NO_FEED_SORT = setOf("MostComments", "Controversial")
         /** PieFed's nearest community sorts to [discoverSorts]. */
         private val PIEFED_DISCOVER_SORT = mapOf("TopMonth" to "Active", "TopWeek" to "Hot", "TopAll" to "TopSubscribers")
+
+        private val personAddress = Regex("[A-Za-z0-9_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+        private val personLink = Regex("https?://([A-Za-z0-9.-]+)/u/([A-Za-z0-9_.-]+)(@[A-Za-z0-9.-]+)?/?(?:[?#].*)?")
+
+        fun isPersonAddress(name: String): Boolean = name.matches(personAddress)
+
+        /** What was typed to find someone, as a name or address: "@a@b.org", "u/a" or a profile link. */
+        fun cleanPerson(typed: String): String {
+            val t = typed.trim()
+            personLink.matchEntire(t)?.let { m ->
+                val (host, name, at) = m.destructured
+                return name + at.ifEmpty { "@$host" }
+            }
+            return t.removePrefix("/").removePrefix("u/").removePrefix("@")
+        }
 
         /** "https://Lemmy.World/c/x" or "lemmy.world" to "lemmy.world". */
         fun normalizeInstance(input: String): String =
@@ -733,6 +876,7 @@ class LemmyClient(
             status == 0 -> "Couldn't reach $instance. Check your connection."
             json == null && status == 200 -> "$instance sent something that isn't Lemmy data."
             code == "couldnt_find_community" -> "Couldn't find that community."
+            code == "couldnt_find_person" -> "Couldn't find that person."
             code == "couldnt_find_post" || status == 404 -> "Not found."
             code == "not_logged_in" -> "Sign in first."
             code == "rate_limit_error" || status == 429 -> "$instance is rate limiting. Wait a minute and try again."

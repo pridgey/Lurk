@@ -91,12 +91,7 @@ object LemmyParse {
     fun comment(cv: JSONObject, depth: Int, parentName: String, op: String): Comment {
         val c = cv.getJSONObject("comment")
         val author = person(cv.optJSONObject("creator"))
-        val body = when {
-            c.optBoolean("removed") -> "*[removed]*"
-            c.optBoolean("deleted") -> "*[deleted]*"
-            else -> c.str("content") ?: c.optString("body") // PieFed: "body"
-        }
-        val html = Markdown.toHtml(body)
+        val html = Markdown.toHtml(commentBody(c))
         return Comment(
             name = "c${c.getLong("id")}",
             author = author,
@@ -117,6 +112,53 @@ object LemmyParse {
             },
             flair = null,
             images = Markdown.images(html),
+        )
+    }
+
+    private fun commentBody(c: JSONObject): String = when {
+        c.optBoolean("removed") -> "*[removed]*"
+        c.optBoolean("deleted") -> "*[deleted]*"
+        else -> c.str("content") ?: c.optString("body") // PieFed: "body"
+    }
+
+    /** One comment on a profile, from a CommentView. [self]: as in [post]. */
+    fun personComment(cv: JSONObject, self: String? = null): PersonComment {
+        val c = cv.getJSONObject("comment")
+        val p = cv.optJSONObject("post")
+        val html = Markdown.toHtml(commentBody(c))
+        val apId = c.str("ap_id")
+        return PersonComment(
+            // A home instance's comment opens by its address, which this instance looks up.
+            ref = if (self != null && apId != null) apId else "comment:${c.getLong("id")}",
+            bodyHtml = html,
+            images = Markdown.images(html),
+            score = cv.optJSONObject("counts")?.optInt("score") ?: 0,
+            createdUtc = time(c.str("published")),
+            postTitle = p?.str("name") ?: p?.str("title").orEmpty(), // PieFed: "title"
+            community = cv.optJSONObject("community")?.let { community(it, self) },
+        )
+    }
+
+    /** A PersonView from /user or /search. [self]: as in [post]. */
+    fun personInfo(pv: JSONObject, self: String? = null): PersonInfo {
+        val p = pv.getJSONObject("person")
+        val counts = pv.optJSONObject("counts")
+        val name = qualified(p, self)
+        val bio = p.str("bio") ?: p.str("about") // PieFed: "about"
+        return PersonInfo(
+            name = name,
+            displayName = (p.str("display_name") ?: p.str("title")) // PieFed: "title"
+                ?.takeIf { it != name.substringBefore('@') },
+            bioHtml = bio?.let(Markdown::toHtml),
+            bio = bio?.let(Markdown::plain).orEmpty(),
+            avatar = p.str("avatar"),
+            banner = p.str("banner"),
+            posts = counts?.optInt("post_count", -1)?.takeIf { it >= 0 },
+            comments = counts?.optInt("comment_count", -1)?.takeIf { it >= 0 },
+            createdUtc = time(p.str("published")),
+            isAdmin = pv.optBoolean("is_admin"),
+            isBot = p.optBoolean("bot_account") || p.optBoolean("bot"), // PieFed: "bot"
+            banned = p.optBoolean("banned"),
         )
     }
 

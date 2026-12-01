@@ -231,13 +231,26 @@ internal fun PostHeader(post: Post, showCommunity: Boolean, on: PostHandlers) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable(onClick = open),
             )
-            Text(
-                (if (community != null) naming.user(post.author) + " · " else "") + ago(post.createdUtc),
-                style = MaterialTheme.typography.labelMedium,
-                color = muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row {
+                if (community != null) {
+                    Text(
+                        naming.user(post.author),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clickable(onClickLabel = "Open ${naming.user(post.author)}") { on.openUser(post.author) },
+                    )
+                }
+                Text(
+                    (if (community != null) " · " else "") + ago(post.createdUtc),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = muted,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

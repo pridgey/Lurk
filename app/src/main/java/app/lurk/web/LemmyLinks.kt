@@ -7,7 +7,7 @@ import app.lurk.data.Sort
 
 /**
  * A Lemmy instance's URL rules. Its own pages stay in the web view; links to posts,
- * comments and communities, on it or on another instance, open natively.
+ * comments, communities and people, on it or on another instance, open natively.
  */
 class LemmyLinks(private val instance: String) : SiteLinks {
     private val origin = "https://$instance"
@@ -43,6 +43,7 @@ class LemmyLinks(private val instance: String) : SiteLinks {
     }
 
     private val number = Regex("\\d+")
+    private val personName = Regex("[A-Za-z0-9_.-]+(@[A-Za-z0-9.-]+)?")
     private val communityName = Regex("[A-Za-z0-9_]+(@[A-Za-z0-9.-]+)?")
 
     override fun route(uri: Uri): Route? {
@@ -64,9 +65,19 @@ class LemmyLinks(private val instance: String) : SiteLinks {
                 val name = seg[1]
                 Route.Feed(if (local || '@' in name) name else "$name@$host")
             }
+            // Reddit's users have the same kind of address.
+            seg.size == 2 && seg[0] == "u" && seg[1].matches(personName) && !isReddit(host) -> {
+                val name = if ('@' in seg[1] || local) seg[1] else "${seg[1]}@$host"
+                Route.Person(
+                    if (name.substringAfter('@', "").equals(instance, ignoreCase = true)) name.substringBefore('@') else name,
+                    link = if (local) null else uri.toString(),
+                )
+            }
             else -> null
         }
     }
+
+    private fun isReddit(host: String) = host == "reddit.com" || host.endsWith(".reddit.com")
 
     override fun decide(uri: Uri): Decision {
         Links.schemeDecision(uri)?.let { return it }
