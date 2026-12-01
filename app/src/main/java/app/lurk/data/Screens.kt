@@ -27,6 +27,8 @@ class FeedHooks(
     val budget: () -> Int = { 0 },
     /** Reads a merged community's copies; null reads the feed's community from the site. */
     val merged: MergedFeed? = null,
+    /** Gives followed people's posts some priority; null leaves the feed as the site has it. */
+    val followed: FollowedBlend? = null,
     /** The layout to start with, and where a change of it is kept. */
     val layout: () -> PostLayout = { PostLayout.Comfortable },
     val saveLayout: (PostLayout) -> Unit = {},
@@ -132,7 +134,9 @@ class FeedScreen(
                 do {
                     val first = after == null
                     val refresh = force && first
-                    val page = hooks.merged?.page(sort, after, refresh) ?: service.feed(community, sort, after, refresh)
+                    val page = hooks.merged?.page(sort, after, refresh)
+                        ?: hooks.followed?.page(sort, first, refresh) { service.feed(community, sort, after, refresh) }
+                        ?: service.feed(community, sort, after, refresh)
                     if (gen != generation) return@launch
                     if (first) {
                         fetchedAt = page.fetchedAt

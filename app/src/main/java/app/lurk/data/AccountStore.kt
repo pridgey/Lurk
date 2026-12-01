@@ -50,6 +50,8 @@ data class Account(
     val layouts: Map<String, String> = emptyMap(),
     /** Copies of a community on several instances, read as one feed. */
     val merged: List<MergedCommunity> = emptyList(),
+    /** People whose posts get some priority on Home, as feeds name them. Kept only on the phone. See [FollowedPosts]. */
+    val followed: List<String> = emptyList(),
 ) {
     val locked: Boolean get() = pinHash != null
 
@@ -297,6 +299,7 @@ class AccountStore(context: Context, val multiProfile: Boolean) {
                     mutes = o.optJSONArray("mutes")?.let { m -> (0 until m.length()).map { m.getString(it) } }.orEmpty(),
                     layouts = o.optJSONObject("layouts")?.let { l -> l.keys().asSequence().associateWith { l.getString(it) } }.orEmpty(),
                     merged = o.optJSONArray("merged")?.let { m -> (0 until m.length()).mapNotNull { MergedCommunity.decode(m.optJSONObject(it)) } }.orEmpty(),
+                    followed = o.optJSONArray("followed")?.let { f -> (0 until f.length()).map { f.getString(it) } }.orEmpty(),
                 )
             }
         }.getOrDefault(emptyList())
@@ -322,7 +325,8 @@ class AccountStore(context: Context, val multiProfile: Boolean) {
                     .put("refreshToken", a.refreshToken ?: "")
                     .put("mutes", JSONArray(a.mutes))
                     .put("layouts", JSONObject(a.layouts as Map<*, *>))
-                    .put("merged", JSONArray(a.merged.map { it.encode() })),
+                    .put("merged", JSONArray(a.merged.map { it.encode() }))
+                    .put("followed", JSONArray(a.followed)),
             )
         }
         prefs.edit().putString(KEY_ACCOUNTS, arr.toString()).putString(KEY_ACTIVE, activeId).apply()

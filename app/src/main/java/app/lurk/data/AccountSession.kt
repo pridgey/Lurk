@@ -81,6 +81,12 @@ class AccountSession(
         }
     }
     private val appContext = context.applicationContext
+    /** Before [stack], whose first feed uses it. */
+    private val followedPosts = FollowedPosts(
+        scope,
+        people = { account?.followed.orEmpty() },
+        fetch = { name -> service.person(name, null, null).posts },
+    )
     val links get() = service.links
     val actions = Actions(service, scope, signedIn = { account?.username != null }, onMessage = onMessage)
     val browser = BrowserController(
@@ -187,6 +193,7 @@ class AccountSession(
             mutes = { muteFilter() },
             budget = { prefs.feedBudget },
             merged = merged?.let { m -> MergedFeed(m.members) { c, sorted, cursor, refresh -> service.feed(c, sorted, cursor, refresh) } },
+            followed = if (community == null && service.hasProfiles) FollowedBlend(followedPosts, seenPosts::wasSeen) else null,
             layout = { layoutFor(community) },
             saveLayout = { layout -> setLayout(community, layout) },
             onPage = { c, posts -> activity.note(c, posts) },
@@ -381,6 +388,16 @@ class AccountSession(
     /** [name]'s profile. [link]: the address it was opened from, when that's on another site. */
     fun person(name: String, link: String? = null): PersonScreen =
         PersonScreen(name, link, service, scope).also { it.loadMore() }
+
+    fun isFollowing(name: String): Boolean = account?.followed?.any { it.equals(name, ignoreCase = true) } == true
+
+    /** Follows or unfollows [name], for Home. Returns false when the list is full. */
+    fun setFollowing(name: String, follow: Boolean): Boolean {
+        val before = account?.followed.orEmpty().filterNot { it.equals(name, ignoreCase = true) }
+        if (follow && before.size >= FollowedPosts.MAX_PEOPLE) return false
+        store.update(accountId) { it.copy(followed = if (follow) (before + name).sortedBy(String::lowercase) else before) }
+        return true
+    }
 
     /** Opens whoever wrote a post or comment: their profile here, or the site's page for them. */
     fun openUser(name: String) {

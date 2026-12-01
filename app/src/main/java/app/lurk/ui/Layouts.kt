@@ -75,6 +75,7 @@ fun CompactPostRow(post: Post, showCommunity: Boolean, actions: Actions, on: Pos
     val naming = LocalNaming.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val showNsfw = LocalShowNsfw.current
+    val following = LocalFollowing.current(post.author)
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -90,6 +91,7 @@ fun CompactPostRow(post: Post, showCommunity: Boolean, actions: Actions, on: Pos
                 Text(
                     buildString {
                         append(if (community != null) naming.community(community) else naming.user(post.author))
+                        if (following && community != null) append(" · ").append(naming.user(post.author))
                         append(" · ").append(ago(post.createdUtc))
                         if (!post.isSelf && post.media == null) append(" · ").append(post.domain.removePrefix("www."))
                     },
@@ -106,6 +108,10 @@ fun CompactPostRow(post: Post, showCommunity: Boolean, actions: Actions, on: Pos
                     modifier = Modifier.padding(top = 4.dp),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                    if (following) {
+                        Tag("Following", MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     if (post.over18) {
                         Tag("NSFW", NsfwColor)
                         Spacer(Modifier.width(8.dp))

@@ -76,6 +76,9 @@ fun SubredditSheet(
     onDismiss: () -> Unit,
     /** Searches for people; null where the site's people can't be searched. */
     onFindPeople: ((String) -> Unit)? = null,
+    /** People followed, listed after the communities. */
+    people: List<String> = emptyList(),
+    onPerson: (String) -> Unit = {},
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -168,9 +171,20 @@ fun SubredditSheet(
                                 SubredditRow(naming.label(name), naming.label(name), selected == name.lowercase()) { pick { onSubreddit(name) } }
                             }
                         }
+                    if (people.isNotEmpty()) {
+                        item(key = "peopleHeader") { SectionLabel("People you follow") }
+                        items(people, key = { "p:" + it.lowercase() }) { name ->
+                            SubredditRow(naming.user(name), name, selected = false) { pick { onPerson(name) } }
+                        }
+                    }
                 } else {
                     items(matches, key = { "s:" + it.lowercase() }) { name ->
                         SubredditRow(naming.label(name), naming.label(name), selected == name.lowercase()) { pick { onSubreddit(name) } }
+                    }
+                    people.filter { it.contains(typed.removePrefix("@"), ignoreCase = true) }.let { found ->
+                        items(found, key = { "p:" + it.lowercase() }) { name ->
+                            SubredditRow(naming.user(name), name, selected = false) { pick { onPerson(name) } }
+                        }
                     }
                     if (onFindPeople != null && typed.length >= 2) {
                         item(key = "people") {

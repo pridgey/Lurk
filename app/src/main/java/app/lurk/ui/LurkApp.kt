@@ -214,7 +214,10 @@ internal fun AccountScreen(
     updater: Updater? = null,
     onUpdates: () -> Unit = {},
 ) {
-    CompositionLocalProvider(LocalNaming provides session.service.naming) {
+    CompositionLocalProvider(
+        LocalNaming provides session.service.naming,
+        LocalFollowing provides session::isFollowing,
+    ) {
         AccountContent(store, session, snackbar, updater, onUpdates)
     }
 }
@@ -412,6 +415,22 @@ private fun AccountContent(
         }
     }
 
+    fun toggleFollow(name: String) {
+        val label = naming.user(name)
+        if (!session.isFollowing(name)) {
+            onMessage(
+                if (session.setFollowing(name, true)) "Following $label. Their new posts come up on Home."
+                else "You can follow up to ${app.lurk.data.FollowedPosts.MAX_PEOPLE} people.",
+            )
+            return
+        }
+        session.setFollowing(name, false)
+        scope.launch {
+            val undo = snackbar.showSnackbar("Unfollowed $label", actionLabel = "Undo")
+            if (undo == SnackbarResult.ActionPerformed) session.setFollowing(name, true)
+        }
+    }
+
     fun openSettings(page: SettingsPage = SettingsPage.Main) = session.push(session.settings(page))
 
     layoutFor?.let { forDefault ->
@@ -505,6 +524,8 @@ private fun AccountContent(
             onDiscover = goDiscover,
             onSignIn = { session.signIn() },
             onDismiss = { subredditsOpen = false },
+            people = account.followed,
+            onPerson = { name -> session.openUser(name) },
             onFindPeople = if (!service.hasProfiles) null else ({ text ->
                 session.reset(session.discover().also { it.findPeople(text) })
             }),
@@ -571,6 +592,16 @@ private fun AccountContent(
                             description = if (subscribed) "Unsubscribe from ${naming.community(community)}"
                                 else "Subscribe to ${naming.community(community)}",
                             onClick = { toggleSubscription(community) },
+                        )
+                    }
+                    if (screen is PersonScreen) screen.person?.let { person ->
+                        if (person.name.equals(account.username, ignoreCase = true)) return@let
+                        val following = session.isFollowing(person.name)
+                        JoinButton(
+                            following,
+                            description = (if (following) "Unfollow " else "Follow ") + naming.user(person.name),
+                            label = "Follow",
+                            onClick = { toggleFollow(person.name) },
                         )
                     }
                     if (screen is ReaderScreen) {
@@ -1163,9 +1194,9 @@ private fun LurkMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @
     )
 }
 
-/** Join or leave the community on screen. */
+/** Join or leave the community on screen, or follow the person. */
 @Composable
-private fun JoinButton(subscribed: Boolean, description: String, onClick: () -> Unit) {
+private fun JoinButton(subscribed: Boolean, description: String, label: String = "Join", onClick: () -> Unit) {
     Surface(
         shape = CircleShape,
         color = if (subscribed) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.inverseSurface,
@@ -1184,7 +1215,7 @@ private fun JoinButton(subscribed: Boolean, description: String, onClick: () -> 
         ) {
             Icon(if (subscribed) LurkIcons.Check else LurkIcons.Plus, null, Modifier.size(16.dp))
             if (!subscribed) {
-                Text("Join", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
             }
         }
     }

@@ -411,6 +411,15 @@ class ScreenshotTest {
         it.commentsEnded = true
     }
 
+    @Test fun lemmyFollowingLight() = shoot("lemmy-following", dark = false, ::lemmySession) {
+        it.setFollowing("alice@beehaw.org", true)
+        it.reset(lemmyFeed(it))
+    }
+    @Test fun lemmyFollowingCompactDark() = shoot("lemmy-following-compact", dark = true, ::lemmySession) {
+        it.setFollowing("alice@beehaw.org", true)
+        it.reset(lemmyFeed(it).also { f -> f.useLayout(app.lurk.data.PostLayout.Compact) })
+    }
+
     @Test fun personLight() = shoot("person", dark = false, ::lemmySession) { it.reset(person(it)) }
     @Test fun personCommentsDark() = shoot("person-comments", dark = true, ::lemmySession) {
         it.reset(person(it).also { p -> p.pick(app.lurk.data.PersonTab.Comments) })

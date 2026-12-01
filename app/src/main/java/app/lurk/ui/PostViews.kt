@@ -91,6 +91,9 @@ class PostHandlers(
 /** Whether the active account shows NSFW media without a tap. */
 val LocalShowNsfw = compositionLocalOf { false }
 
+/** Whether the active account follows someone, by name. */
+val LocalFollowing = compositionLocalOf<(String) -> Boolean> { { false } }
+
 /** How the active account's site names communities and people. */
 val LocalNaming = compositionLocalOf<Naming> { RedditNaming }
 
@@ -258,7 +261,9 @@ internal fun PostHeader(post: Post, showCommunity: Boolean, on: PostHandlers) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PostTags(post: Post) {
+    val following = LocalFollowing.current(post.author)
     val tags = buildList {
+        if (following) add("Following" to MaterialTheme.colorScheme.primary)
         if (post.stickied) add("Pinned" to MaterialTheme.colorScheme.tertiary)
         if (post.over18) add("NSFW" to Color(0xFFE5484D))
         if (post.spoiler) add("Spoiler" to MaterialTheme.colorScheme.onSurfaceVariant)

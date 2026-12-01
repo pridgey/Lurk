@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +68,12 @@ fun PersonView(screen: PersonScreen, actions: Actions, on: PostHandlers, onViewO
                 }
             }
             if (tab == PersonTab.Posts) {
-                items(screen.posts, key = { "p:" + it.name }) { PostCard(it, showCommunity = true, actions = actions, on = on) }
+                items(screen.posts, key = { "p:" + it.name }) { post ->
+                    // Every post here is theirs; the Follow button already says so.
+                    CompositionLocalProvider(LocalFollowing provides { false }) {
+                        PostCard(post, showCommunity = true, actions = actions, on = on)
+                    }
+                }
             } else {
                 items(screen.comments, key = { "c:" + it.ref }) { PersonCommentCard(it, on) }
             }
