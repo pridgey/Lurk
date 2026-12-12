@@ -41,6 +41,13 @@ class LurkPrefs private constructor(context: Context) {
     var cleanLinks by mutableStateOf(prefs.getBoolean(KEY_CLEAN, true))
         private set
 
+    /**
+     * Lurk shows its own "Image copied" message. Android 13+ is meant to confirm copies
+     * itself, but some phones don't, and apps can't tell which, so this is on unless turned off.
+     */
+    var confirmCopies by mutableStateOf(prefs.getBoolean(KEY_CONFIRM_COPIES, true))
+        private set
+
     /** Posts to read before feeds pause; 0 is no limit. */
     var feedBudget by mutableIntStateOf(prefs.getInt(KEY_BUDGET, 0))
         private set
@@ -60,6 +67,11 @@ class LurkPrefs private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_CLEAN, on).apply()
     }
 
+    fun changeConfirmCopies(on: Boolean) {
+        confirmCopies = on
+        prefs.edit().putBoolean(KEY_CONFIRM_COPIES, on).apply()
+    }
+
     fun changeFeedBudget(posts: Int) {
         feedBudget = posts.coerceAtLeast(0)
         prefs.edit().putInt(KEY_BUDGET, feedBudget).apply()
@@ -74,6 +86,7 @@ class LurkPrefs private constructor(context: Context) {
         private const val KEY_READER = "readerByDefault"
         private const val KEY_CLEAN = "cleanLinks"
         private const val KEY_BUDGET = "feedBudget"
+        private const val KEY_CONFIRM_COPIES = "confirmCopies"
 
         @Volatile private var shared: LurkPrefs? = null
 

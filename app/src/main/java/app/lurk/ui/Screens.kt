@@ -66,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.lurk.data.Actions
 import app.lurk.data.Comment
 import app.lurk.data.FeedScreen
+import app.lurk.data.LurkPrefs
 import app.lurk.data.More
 import app.lurk.data.ThreadScreen
 import android.os.Build
@@ -556,7 +557,10 @@ fun ImageViewer(url: String, preview: String?, onClose: () -> Unit) {
     }
 }
 
-/** Copies the image to the clipboard. Android 13+ confirms copies itself; older versions get a toast. */
+/**
+ * Copies the image to the clipboard. Older Android always gets a toast; on 13+ the system is
+ * meant to confirm copies, but not every phone does, so the toast stays unless turned off in Settings.
+ */
 @Composable
 private fun CopyImageButton(url: String, modifier: Modifier) {
     val context = LocalContext.current
@@ -583,7 +587,7 @@ private fun CopyImageButton(url: String, modifier: Modifier) {
                         copying = false
                     }
                     if (!ok) Toast.makeText(context, "Couldn't copy the image", Toast.LENGTH_SHORT).show()
-                    else if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Image copied", Toast.LENGTH_SHORT).show()
+                    else if (Build.VERSION.SDK_INT < 33 || LurkPrefs.get(context).confirmCopies) Toast.makeText(context, "Image copied", Toast.LENGTH_SHORT).show()
                 }
             },
     ) {

@@ -1,5 +1,6 @@
 package app.lurk.ui
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -149,6 +150,15 @@ private fun SettingsMain(screen: SettingsScreen, state: SettingsState, actions: 
                     "Takes utm_, fbclid and similar off links you open and share",
                     prefs.cleanLinks, prefs::changeCleanLinks,
                 )
+                // Older Android never confirms copies, so Lurk always does and there's nothing to choose.
+                if (Build.VERSION.SDK_INT >= 33) {
+                    GroupDivider()
+                    SettingSwitch(
+                        LurkIcons.Copy, "Confirm copied images",
+                        "Shows \"Image copied\" when you copy one. Turn off if your phone already says so.",
+                        prefs.confirmCopies, prefs::changeConfirmCopies,
+                    )
+                }
             }
         }
         item(key = "budget") {
